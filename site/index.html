@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en-GB">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Film Tracker</title>
+<style>
+  :root { color-scheme: light dark }
+  body { font: 16px/1.4 system-ui, sans-serif; max-width: 34rem; margin: auto; padding: 1rem }
+  h1 { font-size: 1.3rem; margin: 0 }
+  .muted { opacity: .65; font-size: .875rem }
+  .controls { display: flex; flex-wrap: wrap; gap: .75rem 1.25rem; margin: 1rem 0 }
+  li { padding: .7rem 0; border-top: 1px solid #8884; list-style: none }
+  ul { padding: 0 }
+  a { font-weight: 600; color: inherit }
+  .tag { font-size: .75rem; border: 1px solid; border-radius: 1rem; padding: 0 .45rem; margin-left: .4rem; white-space: nowrap }
+</style>
+<h1>On at Vue</h1>
+<div class="muted" id="updated">Loading…</div>
+<div class="controls">
+  <label>Date <input type="date" id="day"></label>
+  <label><input type="checkbox" id="events"> Show opera, theatre and events</label>
+</div>
+<ul id="list"></ul>
+<script>
+const $ = id => document.getElementById(id);
+const iso = d => d.toLocaleDateString('en-CA', {timeZone: 'Europe/London'});
+const asDate = s => new Date(s + 'T12:00:00Z');
+const short = s => asDate(s).toLocaleDateString('en-GB', {day: 'numeric', month: 'short'});
+
+// Turn consecutive days into ranges: "22 Dec – 24 Dec, 2 Jan"
+function ranges(dates) {
+  const out = [];
+  for (const d of dates) {
+    const last = out[out.length - 1];
+    if (last && asDate(d) - asDate(last[1]) === 864e5) last[1] = d;
+    else out.push([d, d]);
+  }
+  return out.map(([a, b]) => a === b ? short(a) : `${short(a)} – ${short(b)}`).join(', ');
+}
+
+function draw(films) {
+  const today = iso(new Date()), day = $('day').value;
+  const rows = [];
+  for (const f of films) {
+    const dates = f.dates.filter(d => d >= today);
+    if (!dates.length || (f.event && !$('events').checked) || (day && !dates.includes(day))) continue;
+    const li = document.createElement('li');
+    const a = Object.assign(document.createElement('a'), {href: f.url, textContent: f.title});
+    li.append(a);
+    if (f.omniOnly) li.append(Object.assign(document.createElement('span'), {className: 'tag', textContent: 'Omni only'}));
+    li.append(Object.assign(document.createElement('div'), {className: 'muted', textContent: ranges(dates)}));
+    rows.push(li);
+  }
+  if (!rows.length) rows.push(Object.assign(document.createElement('li'), {textContent: 'Nothing listed.'}));
+  $('list').replaceChildren(...rows);
+}
+
+fetch('films.json', {cache: 'no-store'}).then(r => r.json()).then(data => {
+  $('updated').textContent = `Ocean Terminal, plus Omni extras · updated ${data.updated}`;
+  $('day').oninput = $('events').onchange = () => draw(data.films);
+  draw(data.films);
+}).catch(() => $('updated').textContent = 'No listings yet.');
+</script>
+</html>
